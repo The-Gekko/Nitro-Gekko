@@ -1260,6 +1260,26 @@ Se calla solo en los dos casos en los que no hay nada que decir: si
 negra. Sin lista negra un fallo de compilacion no cuesta los ventiladores, y un
 aviso que salta cuando no hay peligro deja de leerse.
 
+Tambien se salta los kernels que terminan en `-eac` (`linux-cachyos-eac`, el de
+Easy Anti-Cheat para Fortnite). Ese kernel arranca con `module.sig_enforce=1` y
+solo carga modulos firmados por CachyOS, asi que DKMS ahi no aplica nunca. En esa
+sesion el servicio `eac-acer-wmi.service` (`ConditionKernelVersion=*-eac`) hace
+`modprobe acer_wmi predator_v4=1`: `acer_wmi` si va firmado y la lista negra no
+frena una carga explicita, asi que se conservan los perfiles termicos y la
+lectura de ventiladores mientras se juega; el RGB no esta en esa sesion.
+
+Esa unidad esta en `packaging/eac-acer-wmi.service`; `instalar-rgb.sh` la deja
+en `/etc/systemd/system` y la activa (en los kernels que no son `-eac` no hace
+nada), y `--revertir` la quita. Si lanzas `instalar-rgb.sh` estando en el kernel
+EAC, compila `linuwu-sense` para el kernel normal mas nuevo con headers y no
+toca el que esta en marcha.
+
+No hay forma de tener el RGB en el kernel EAC firmando el modulo con una llave
+propia: ese kernel tiene `CONFIG_MODULE_SIG_FORCE=y` y no trae
+`CONFIG_INTEGRITY_MACHINE_KEYRING`, asi que las llaves MOK no sirven para
+verificar modulos. La unica salida seria recompilar el kernel, y eso anula
+justo lo que comprueba Easy Anti-Cheat.
+
 Para probarlo en caliente, sin instalar ni persistir nada:
 
 ```bash

@@ -51,6 +51,11 @@ SIN_HEADERS=()
 for d in /usr/lib/modules/*/; do
     kver="${d%/}"; kver="${kver##*/}"
     [[ -d "$d/kernel" ]] || continue
+    # Kernels EAC (linux-cachyos-eac, para Fortnite): arrancan con
+    # module.sig_enforce=1 y solo cargan modulos firmados por CachyOS, asi que
+    # DKMS ahi no aplica nunca.  En esa sesion eac-acer-wmi.service carga
+    # acer_wmi (que si va firmado), asi que no se queda sin perfiles termicos.
+    [[ "$kver" == *-eac ]] && continue
     if grep -q ': *installed' < <(dkms status "$MODULO" -k "$kver" 2>/dev/null); then
         continue
     fi

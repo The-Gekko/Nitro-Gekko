@@ -57,6 +57,13 @@ CONF_LOAD=/etc/modules-load.d/linuwu-sense.conf
 HOOK=/usr/share/libalpm/hooks/95-nitro-gekko-dkms.hook
 VIGILANTE=/usr/lib/nitro-gekko/nitro-gekko-dkms-check
 
+# La sesion del kernel EAC (linux-cachyos-eac, para Fortnite) solo carga
+# modulos firmados por CachyOS: linuwu_sense ahi no entra nunca, y con acer_wmi
+# en la lista negra se quedaria sin perfiles ni ventiladores.  Esta unidad
+# carga acer_wmi (que si va firmado) solo en ese kernel.  El por que largo esta
+# en packaging/eac-acer-wmi.service.
+UNIDAD_EAC=/etc/systemd/system/eac-acer-wmi.service
+
 # ---------------------------------------------------------------------------
 #  Solus: otro camino, la misma orden.
 #
@@ -158,7 +165,10 @@ if [[ "$ACCION" == "revertir" ]]; then
 
     # 'rm -f' sobre lo que no existe devuelve 0, asi que antes se imprimia
     # "quitados los ficheros de configuracion" aunque no hubiera ninguno.
-    for f in "$CONF_BL" "$CONF_LOAD" "$HOOK" "$VIGILANTE"; do
+    if [[ -e "$UNIDAD_EAC" ]]; then
+        systemctl disable "${UNIDAD_EAC##*/}" >/dev/null 2>&1
+    fi
+    for f in "$CONF_BL" "$CONF_LOAD" "$HOOK" "$VIGILANTE" "$UNIDAD_EAC"; do
         if [[ -e "$f" ]]; then
             rm -f "$f" && ok "borrado $f" || { mal "NO se pudo borrar $f"; FALLOS=1; }
         else
@@ -339,16 +349,23 @@ command -v dkms >/dev/null && ok "dkms $(dkms --version 2>/dev/null | head -1)" 
 # sin perfiles termicos y sin ventiladores, lo que se intenta evitar.  Asi que
 # si el kernel en marcha no tiene arbol, se compila para el mas nuevo que SI lo
 # tenga -el que va a arrancar- y se avisa de que hace falta reiniciar.
+#
+# Y LOS KERNELS -eac NO CUENTAN NUNCA, ni como el que corre ni como objetivo:
+# arrancan con module.sig_enforce=1 y rechazan el .ko de DKMS.  Si estas en
+# uno, se compila para el normal (el de linuwu_sense), y la sesion EAC sigue
+# con acer_wmi gracias a $UNIDAD_EAC.
 KVER_OBJETIVO="$(uname -r)"
 EN_CALIENTE=1
-if [[ ! -d "/usr/lib/modules/$KVER_OBJETIVO/build" ]]; then
+if [[ "$KVER_OBJETIVO" == *-eac || ! -d "/usr/lib/modules/$KVER_OBJETIVO/build" ]]; then
     EN_CALIENTE=0
     # sort -V y no 'ls | tail': ordena 7.2.10 despues de 7.2.9, que es lo que
     # hace falta y lo que el orden alfabetico se come.
     KVER_OBJETIVO="$(
         for d in /usr/lib/modules/*/build; do
             [[ -d "$d" ]] || continue
-            d="${d%/build}"; echo "${d##*/}"
+            d="${d%/build}"; d="${d##*/}"
+            [[ "$d" == *-eac ]] && continue
+            echo "$d"
         done | sort -V | tail -1
     )"
 fi
@@ -364,6 +381,10 @@ if [[ -z "$KVER_OBJETIVO" ]]; then
 fi
 if (( EN_CALIENTE )); then
     ok "headers del kernel en marcha: /usr/lib/modules/$KVER_OBJETIVO/build"
+elif [[ "$(uname -r)" == *-eac ]]; then
+    avi "estas en el kernel EAC ($(uname -r)): ahi solo cargan modulos firmados."
+    info "Se compila para $KVER_OBJETIVO; el RGB estara al arrancar con ese."
+    info "En la sesion EAC seguiras con perfiles y ventiladores (acer_wmi)."
 else
     avi "el kernel en marcha ($(uname -r)) ya no tiene arbol de construccion."
     info "Pasa cuando has actualizado el kernel y todavia no has reiniciado."
@@ -496,6 +517,19 @@ else
     info "Clona el repositorio completo si quieres el aviso automatico."
 fi
 
+# La unidad del kernel EAC.  Se instala siempre, haya o no ese kernel: con
+# ConditionKernelVersion=*-eac no hace nada en los demas, y asi instalar
+# linux-cachyos-eac despues no deja esa sesion sin perfiles termicos.
+if [[ -r "$PAQ/eac-acer-wmi.service" ]] \
+   && install -Dm644 "$PAQ/eac-acer-wmi.service" "$UNIDAD_EAC" \
+   && systemctl daemon-reload \
+   && systemctl enable "${UNIDAD_EAC##*/}" >/dev/null 2>&1; then
+    ok "$UNIDAD_EAC (perfiles y ventiladores en el kernel EAC)"
+else
+    avi "no se pudo instalar $UNIDAD_EAC"
+    info "Solo importa si arrancas linux-cachyos-eac: ahi te quedarias sin perfiles."
+fi
+
 # ---------------------------------------------------------------------------
 #  Si se ha compilado para OTRO kernel, aqui se termina.
 #
@@ -530,7 +564,8 @@ if modprobe linuwu_sense 2>/dev/null; then
 else
     mal "no se pudo cargar linuwu_sense; devolviendo acer_wmi"
     modprobe sparse_keymap 2>/dev/null; modprobe acer_wmi predator_v4=1 2>/dev/null
-    rm -f "$CONF_BL" "$CONF_LOAD" "$HOOK" "$VIGILANTE"
+    systemctl disable "${UNIDAD_EAC##*/}" >/dev/null 2>&1
+    rm -f "$CONF_BL" "$CONF_LOAD" "$HOOK" "$VIGILANTE" "$UNIDAD_EAC"
     exit 1
 fi
 sleep 3
@@ -594,7 +629,9 @@ if (( GRAVE )); then
     info "Dejarlo asi te dejaria sin perfiles termicos ni tacometros en el"
     info "proximo arranque, porque acer_wmi ya estaria en la lista negra."
     info "Deshaciendo el cambio automaticamente:"
-    rm -f "$CONF_BL" "$CONF_LOAD" "$HOOK" "$VIGILANTE" && ok "quitados $CONF_BL, $CONF_LOAD y el hook de aviso"
+    systemctl disable "${UNIDAD_EAC##*/}" >/dev/null 2>&1
+    rm -f "$CONF_BL" "$CONF_LOAD" "$HOOK" "$VIGILANTE" "$UNIDAD_EAC" \
+        && ok "quitados $CONF_BL, $CONF_LOAD, el hook de aviso y la unidad EAC"
     grep -q '^linuwu_sense ' /proc/modules && { modprobe -r linuwu_sense 2>/dev/null \
         && ok "linuwu_sense descargado" || mal "no se pudo descargar linuwu_sense"; }
     modprobe sparse_keymap 2>/dev/null

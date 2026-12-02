@@ -1,0 +1,26 @@
+# Nitro Gekko: perfiles termicos y ventiladores en la sesion del kernel EAC.
+#
+# Lo instala packaging/instalar-rgb.sh en /etc/systemd/system y lo quita su
+# --revertir.  Va con el RGB porque el problema lo crea ese script: pone
+# acer_wmi en la lista negra para dejarle sitio a linuwu_sense.
+#
+# linux-cachyos-eac (Easy Anti-Cheat) arranca con module.sig_enforce=1 y solo
+# carga modulos firmados con la llave de CachyOS.  linuwu_sense sale de DKMS y
+# no lleva esa firma, y tampoco se puede firmar con una llave propia: el kernel
+# no tiene CONFIG_INTEGRITY_MACHINE_KEYRING, asi que las llaves MOK no valen
+# para verificar modulos.  Sin esto, esa sesion arrancaria sin driver ninguno.
+#
+# acer_wmi si va firmado, y la lista negra solo frena la carga automatica por
+# modalias, no un modprobe explicito.  Se recuperan los 5 perfiles y el hwmon
+# de los ventiladores; el teclado RGB no esta en esa sesion.
+[Unit]
+Description=Cargar acer_wmi en la sesion EAC (perfiles termicos y ventiladores sin linuwu-sense)
+ConditionKernelVersion=*-eac
+Before=power-profiles-daemon.service nitro-gekko-restaurar.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/modprobe acer_wmi predator_v4=1
+
+[Install]
+WantedBy=multi-user.target
