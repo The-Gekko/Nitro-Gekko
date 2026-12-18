@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="data/banner.jpg" alt="Nitro Gekko, panel de control del Acer Nitro AN17-51, con Samilly y Gekko" width="100%">
+  <img src="data/icon.png" alt="Nitro Gekko, panel de control del Acer Nitro AN17-51" width="220">
 </p>
 
 <h1 align="center">Nitro Gekko</h1>
